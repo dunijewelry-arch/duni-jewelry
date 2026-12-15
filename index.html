@@ -1663,7 +1663,7 @@ function boot(DATA){
 const S = Object.assign({}, DEFAULT_SETTINGS, DATA.settings||{});
 const P = (DATA.items||[]).map(normItem).filter(p=>CAT[p.cat]);
 // the latest 10 pieces added (the end of the list) are "new" and fill the drop on the home page
-const LATEST = P.slice(-10).reverse();
+const LATEST = (()=>{ const seen=new Set(); return P.slice().reverse().filter(p=>{ if(seen.has(p.key)) return false; seen.add(p.key); return true; }).slice(0,10); })(); // 10 different pieces, a name never repeats
 const isNew = p => LATEST.includes(p);
 const IMG = {}, THUMB = {};
 P.forEach(p=>{ IMG[p.id]=photoURL(p.photo,1400); THUMB[p.id]=photoURL(p.photo,400); });
@@ -1730,15 +1730,17 @@ P.forEach(p=>{ if(p.photos[1]) WORN[p.id]=photoURL(p.photos[1],1400); });
 // editorial tiles: tsubasa (custom piece, in the gallery) + Eden's own uploaded photos of the pieces (the second photo when there is one)
 const WTILES = [{img:'assets/pieces/tsubasa.webp', href:'#g-tsubasa', nm:'tsubasa', he:'צובאסה'},
   ...P.filter(p=>p.photos.length).map(p=>({img:photoURL(p.photos[p.photos.length>1?1:0],900), href:plink(p), nm:p.name, he:p.he}))];
+// the drop row: "on the body" tiles only of pieces for sale that are NOT already in the row (no duplicates), never gallery pieces (tsubasa etc.)
+const DROP_WT = (()=>{ const seen=new Set(LATEST.map(p=>p.key)); return WTILES.filter(t=>t.nm!=='tsubasa').filter(t=>{ const k=String(t.nm).trim().toLowerCase().replace(/\s+/g,'-'); if(seen.has(k)) return false; seen.add(k); return true; }); })();
 const wtHTML = (t)=>`<div class="cw cw-wt"><a class="wt" href="${t.href}"><img src="${t.img}" alt="${t.he} על הגוף" loading="lazy"><span class="wt-cap"><span class="nm" lang="en">${t.nm}</span><span>${t.he} · על הגוף</span></span></a></div>`;
-function mixWorn(cards, every, start){ const out=[]; let k=start||0; cards.forEach((c,i)=>{ out.push(c); if((i+1)%every===0 && i<cards.length-1){ out.push(wtHTML(WTILES[k%WTILES.length])); k++; } }); return out.join(''); }
+function mixWorn(cards, every, start, tiles){ tiles=tiles||WTILES; const out=[]; let k=start||0; cards.forEach((c,i)=>{ out.push(c); if(tiles.length && (i+1)%every===0 && i<cards.length-1){ out.push(wtHTML(tiles[k%tiles.length])); k++; } }); return out.join(''); }
 const cardHTML = (p, cls='card') => `<div class="cw cw-${cls}" data-cat="${p.cat}" data-g="${p.g}">${wishBtnHTML(p)}<a class="${cls}" href="${plink(p)}">
   <div class="stage">${isNew(p) && cls==='card' ?'<span class="new"><img src="assets/star.png" alt="">חדש</span>':''}<img src="${src(p.id)}" alt="${CAT[p.cat][0]} ${p.he}" ${cls==='card'?'loading="lazy"':''}>${p.photos.length>1?`<span class="cnav" data-ph="${esc(p.photos.map(x=>photoURL(x,1400)).join('|'))}"><span class="cn-b" role="button" tabindex="0" data-cn="1" aria-label="התמונה הבאה">‹</span><span class="cn-d">${p.photos.map((x,i)=>`<i${i?'':' class="on"'}></i>`).join('')}</span><span class="cn-b" role="button" tabindex="0" data-cn="-1" aria-label="התמונה הקודמת">›</span></span>`:''}</div>
   <div class="meta"><span><span class="nm" lang="en">${p.name}</span><span class="jp" lang="ja">${p.jp}</span><span class="heb">${CAT[p.cat][0]} ${p.he}</span></span><span class="pr">${ils(p.price)}</span></div><div data-stock="${p.id}">${stockHTML(p)}</div>
   </a></div>`;
 { const two=P.filter(p=>p.photos.length).sort((a,b)=>(b.photos.length>1)-(a.photos.length>1)).slice(0,2), db=$('#duoBand');
   if(db && two.length===2){ db.innerHTML=two.map(p=>`<a href="${plink(p)}"><img src="${photoURL(p.photos[p.photos.length>1?1:0],1400)}" alt="${esc(CAT[p.cat][0]+' '+p.he)}" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"><span class="b-cap"><span class="nm" lang="en">${esc(p.name)}${p.jp?' · '+esc(p.jp):''}</span><b>${esc(p.he)}</b></span></a>`).join(''); db.hidden=false; } }
-$('#rail').innerHTML = mixWorn(LATEST.map(p=>cardHTML(p,'drop-item')), 3, 0);
+$('#rail').innerHTML = mixWorn(LATEST.map(p=>cardHTML(p,'drop-item')), 3, 0, DROP_WT);
 if($('#grid')) $('#grid').innerHTML = P.map(p=>cardHTML(p)).join('');
 const railStep = ()=> ($('#rail').firstElementChild?.offsetWidth||300) + 30;
 $('#railNext').onclick = ()=> $('#rail').scrollBy({left:-railStep(),behavior:A.still?'auto':'smooth'});
