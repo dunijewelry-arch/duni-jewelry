@@ -23,6 +23,8 @@
 #lbx button{position:absolute;z-index:2;width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);font-size:1.4rem;display:grid;place-items:center;cursor:pointer}
 #lbx .x{top:14px;right:14px}#lbx .l{left:14px;top:50%;margin-top:-23px}#lbx .r{right:14px;top:50%;margin-top:-23px}
 #lbx .ct{position:absolute;bottom:16px;left:0;right:0;text-align:center;color:#ddd;font-size:.8rem;letter-spacing:.1em;direction:ltr}
+/* ‹ › are mirrored by the browser inside right-to-left text, so the arrow buttons are always left-to-right */
+.cn-b,.pdp-arr,#lbx button{direction:ltr;unicode-bidi:isolate}
 </style>
 <title>Duni · תכשיטי כסף בעבודת יד | Duni Jewelry</title>
 <meta name="description" content="Duni – סטודיו לתכשיטי כסף 925 בעבודת יד. טבעות, שרשראות, צמידים ועגילים בעיצוב אישי, בכמויות קטנות. שריון מראש מהקולקציה החדשה ומשלוח לכל הארץ.">
@@ -1662,14 +1664,18 @@ loadData().then(boot);
 function boot(DATA){
 const S = Object.assign({}, DEFAULT_SETTINGS, DATA.settings||{});
 const P = (DATA.items||[]).map(normItem).filter(p=>CAT[p.cat]);
+// two pieces may share a name (one for women, one for men): each gets its own address, and nk (name + who it is for) tells them apart
+{ const used=new Set(), own={}; P.forEach(p=>{ p.nk=p.key+'|'+p.g; if(!own[p.key] || p.id===p.key) own[p.key]=p; });
+  Object.values(own).forEach(p=>used.add(p.key));
+  P.forEach(p=>{ if(own[p.key]===p) return; let k=p.id.toLowerCase(); while(used.has(k)) k+='-'+p.g; used.add(k); p.key=k; }); }
 // the latest 10 pieces added (the end of the list) are "new" and fill the drop on the home page
-const LATEST = (()=>{ const seen=new Set(); return P.slice().reverse().filter(p=>{ if(seen.has(p.key)) return false; seen.add(p.key); return true; }).slice(0,10); })(); // 10 different pieces, a name never repeats
+const LATEST = (()=>{ const seen=new Set(); return P.slice().reverse().filter(p=>{ if(seen.has(p.nk)) return false; seen.add(p.nk); return true; }).slice(0,10); })(); // 10 different pieces; a name repeats only when one is for women and one for men
 const isNew = p => LATEST.includes(p);
 const IMG = {}, THUMB = {};
 P.forEach(p=>{ IMG[p.id]=photoURL(p.photo,1400); THUMB[p.id]=photoURL(p.photo,400); });
 const src = id => IMG[id]||'';
 const thumb = id => THUMB[id]||'';
-const byName = n => { n=String(n||'').trim().toLowerCase().replace(/\s+/g,'-'); return P.find(p=>p.key===n); };
+const byName = n => { n=String(n||''); if(n[0]==='~') return P.find(p=>p.id===n.slice(1)); n=String(n||'').trim().toLowerCase().replace(/\s+/g,'-'); return P.find(p=>p.key===n); };
 const plink = p => '#p-' + encodeURIComponent(p.key);
 const HERO = P.find(p=>p.id===S.hero) || P.find(p=>p.cat==='rings') || P[0];
 const OPEN_AT = new Date(S.openTs), SHIP = Number(S.ship)||0, HOLD = S.hold||'18:00', WAIT = Number(S.wait)||24;
@@ -1729,9 +1735,9 @@ const WORN = {}; // id -> second photo, shown when hovering a card
 P.forEach(p=>{ if(p.photos[1]) WORN[p.id]=photoURL(p.photos[1],1400); });
 // editorial tiles: tsubasa (custom piece, in the gallery) + Eden's own uploaded photos of the pieces (the second photo when there is one)
 const WTILES = [{img:'assets/pieces/tsubasa.webp', href:'#g-tsubasa', nm:'tsubasa', he:'צובאסה'},
-  ...P.filter(p=>p.photos.length).map(p=>({img:photoURL(p.photos[p.photos.length>1?1:0],900), href:plink(p), nm:p.name, he:p.he}))];
+  ...P.filter(p=>p.photos.length).map(p=>({img:photoURL(p.photos[p.photos.length>1?1:0],900), href:plink(p), nm:p.name, he:p.he, nk:p.nk}))];
 // the drop row: "on the body" tiles only of pieces for sale that are NOT already in the row (no duplicates), never gallery pieces (tsubasa etc.)
-const DROP_WT = (()=>{ const seen=new Set(LATEST.map(p=>p.key)); return WTILES.filter(t=>t.nm!=='tsubasa').filter(t=>{ const k=String(t.nm).trim().toLowerCase().replace(/\s+/g,'-'); if(seen.has(k)) return false; seen.add(k); return true; }); })();
+const DROP_WT = (()=>{ const seen=new Set(LATEST.map(p=>p.nk)); return WTILES.filter(t=>t.nk).filter(t=>{ const k=t.nk; if(seen.has(k)) return false; seen.add(k); return true; }); })();
 const wtHTML = (t)=>`<div class="cw cw-wt"><a class="wt" href="${t.href}"><img src="${t.img}" alt="${t.he} על הגוף" loading="lazy"><span class="wt-cap"><span class="nm" lang="en">${t.nm}</span><span>${t.he} · על הגוף</span></span></a></div>`;
 function mixWorn(cards, every, start, tiles){ tiles=tiles||WTILES; const out=[]; let k=start||0; cards.forEach((c,i)=>{ out.push(c); if(tiles.length && (i+1)%every===0 && i<cards.length-1){ out.push(wtHTML(tiles[k%tiles.length])); k++; } }); return out.join(''); }
 const cardHTML = (p, cls='card') => `<div class="cw cw-${cls}" data-cat="${p.cat}" data-g="${p.g}">${wishBtnHTML(p)}<a class="${cls}" href="${plink(p)}">

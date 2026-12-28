@@ -248,6 +248,8 @@ const API = (window.DUNI_API||'').trim();
 const esc = v => String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CAT = {rings:'טבעת', necks:'שרשרת', wrists:'צמיד', ears:'עגילים'};
 const G = {her:'נשים', him:'גברים', both:'לכולם'};
+// two pieces may share a name, one for women and one for men; where only the name is written, say which one it is
+const nameOf = i => { const n=i.he||i.name; return D.items.some(x=>x.id!==i.id && (x.he||x.name)===n) ? `${n} (${G[i.g]||''})` : n; };
 const STATUSES = ['שריון','רשימת המתנה','בוטל','נרכש'];
 const RING_CHIPS = [44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62];
 const ERR = {
@@ -430,9 +432,10 @@ function pickImport(){
   inp.click();
 }
 function importSheet(list){
-  const key=v=>String(v||'').trim().toLowerCase();
-  const have=new Set(D.items.map(i=>key(i.name)));
-  const fresh=list.filter(x=>!have.has(key(x.name))), old=list.filter(x=>have.has(key(x.name)));
+  // the same piece = the same name AND the same "for whom", so a women's piece never replaces a men's piece with the same name
+  const key=x=>String(x.name||x.he||'').trim().toLowerCase();
+  const find=x=>D.items.find(i=>key(i)===key(x) && (!G[x.g] || i.g===x.g));
+  const fresh=list.filter(x=>!find(x)), old=list.filter(x=>find(x));
   const sh=$('#sheet');
   sh.innerHTML=`
     <div class="sheet-bar"><button class="x" type="button" id="shX" aria-label="סגירה">×</button><h3 id="sheetH">ייבוא תכשיטים</h3><button class="btn sm" type="button" id="impGo">ייבוא</button></div>
@@ -445,7 +448,7 @@ function importSheet(list){
       <ul class="rows">${list.map(x=>`<li><div class="row" style="cursor:default">
         <span class="th">${x.photo?`<img src="${esc(x.photo)}" alt="">`:''}</span>
         <span class="tx"><span class="nm">${esc(x.he||x.name)}<span class="jp">${esc(x.jp||'')}</span></span>
-        <span class="sub">${CAT[x.cat]||''} · ${G[x.g]||''} · ${x.place&&x.place!=='shop'?(PLACE[x.place]||''):'₪'+esc(x.price||0)}${x.col?' · '+esc(x.col):''}${x.photo?'':' · בלי תמונה'}${have.has(key(x.name))?' · קיים':''}</span></span></div></li>`).join('')}</ul>
+        <span class="sub">${CAT[x.cat]||''} · ${G[x.g]||''} · ${x.place&&x.place!=='shop'?(PLACE[x.place]||''):'₪'+esc(x.price||0)}${x.col?' · '+esc(x.col):''}${x.photo?'':' · בלי תמונה'}${find(x)?' · קיים':''}</span></span></div></li>`).join('')}</ul>
       <div class="err" id="impErr" role="alert"></div>
     </div>`;
   sh.hidden=false; sh.scrollTop=0; document.body.style.overflow='hidden';
@@ -457,10 +460,10 @@ function importSheet(list){
     for(const x of todo){
       busy(`מייבאת ${done+1} מתוך ${todo.length}…`);
       try{
-        const ex=D.items.find(i=>key(i.name)===key(x.name));
+        const ex=find(x);
         let photo=ex&&ex.photo&&!(repPh&&x.photo)?ex.photo:'';
         if(!photo){ if(/^data:image\//.test(x.photo||'')){ const u=await api('upload',{data:x.photo,name:x.name||x.he}); photo=u.photo; } else if(x.photo) photo=String(x.photo); }
-        const item={ id:ex?ex.id:'', name:x.name||'', jp:x.jp||'', he:x.he||'', mean:x.mean||'', cat:CAT[x.cat]?x.cat:'rings', g:G[x.g]?x.g:'her',
+        const item={ id:ex?ex.id:'', name:x.name||'', jp:x.jp||'', he:x.he||'', mean:x.mean||'', cat:CAT[x.cat]?x.cat:'rings', g:G[x.g]?x.g:(ex?ex.g:'her'),
           price:Number(x.price)||0, qty:Number(x.qty)>=0?Number(x.qty):1, sizes:x.sizes||'', lead:x.lead||'', story:x.story||'', made:x.made||'', photo,
           visible:ex?ex.visible!==false:vis, col:x.col||'', place:PLACE[x.place]?x.place:'shop' };
         last=await api('saveItem',{item}); done++;
@@ -513,7 +516,7 @@ function editItem(it){
       <label class="switch"><span>מוצג באתר</span><input type="checkbox" id="fVis" ${f.visible!==false?'checked':''}></label>
       <div class="err" id="itemErr" role="alert"></div>
       ${isNew?'':`<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-top:8px">
-        <a class="link" href="./#p-${encodeURIComponent(f.name||f.id)}" target="_blank" rel="noopener">לראות באתר ↗</a>
+        <a class="link" href="./#p-~${encodeURIComponent(f.id)}" target="_blank" rel="noopener">לראות באתר ↗</a>
         <button class="btn danger sm" type="button" id="delItem">מחיקת התכשיט</button></div>`}
     </form>`;
   sh.hidden=false; sh.scrollTop=0; document.body.style.overflow='hidden';
@@ -605,7 +608,7 @@ function waLink(phone, name){ return `https://wa.me/${waNum(phone)}?text=${encod
 // a ready confirmation of the reservation, she only has to press send
 function waConfirm(g, byId){
   const r0=g[0], s=D.settings||{}, [od,ot]=String(s.open_at||'2027-02-01 00:00').split(' '), [y,m,d]=od.split('-');
-  const nm=r=>(byId[r.id]&&(byId[r.id].he||byId[r.id].name))||r.item;
+  const nm=r=>(byId[r.id]&&nameOf(byId[r.id]))||r.item;
   const res=g.filter(r=>r.status==='שריון'), wait=g.filter(r=>r.status==='רשימת המתנה');
   const line=r=>`• ${nm(r)}${r.size?` (מידה ${r.size})`:''}${Number(r.qty)>1?` ×${r.qty}`:''}`;
   let t=`היי ${String(r0.name).split(' ')[0]}, כאן עדן מ-Duni ✦\nקיבלתי את השריון שלך, תודה!\n\n`;
@@ -625,13 +628,13 @@ function renderRes(){
   const sumItems = D.items.filter(i=>{ const s=D.stock[i.id]; return s && (s.reserved||s.waiting||s.sold); });
   $('#main').innerHTML = `
     <div class="sec-h"><h2>שריונים</h2></div>
-    ${sumItems.length?`<div class="sum">${sumItems.map(i=>{ const s=D.stock[i.id]; return `<div><b>${esc(i.he||i.name)}</b>שוריינו ${s.reserved} מתוך ${s.total}${s.waiting?` · ${s.waiting} בהמתנה`:''}${s.sold?` · ${s.sold} נרכשו`:''}</div>`; }).join('')}</div>`:''}
+    ${sumItems.length?`<div class="sum">${sumItems.map(i=>{ const s=D.stock[i.id]; return `<div><b>${esc(nameOf(i))}</b>שוריינו ${s.reserved} מתוך ${s.total}${s.waiting?` · ${s.waiting} בהמתנה`:''}${s.sold?` · ${s.sold} נרכשו`:''}</div>`; }).join('')}</div>`:''}
     <div class="fchips" role="group" aria-label="סינון">${[['active','פעילים'],['שריון','שריונים'],['רשימת המתנה','רשימת המתנה'],['נרכש','נרכשו'],['בוטל','בוטלו'],['all','הכל']].map(([k,t])=>`<button type="button" data-f="${k}" aria-pressed="${resFilter===k}">${t} ${counts[k]}</button>`).join('')}</div>
     <input class="search" id="resQ" type="search" placeholder="חיפוש לפי שם, טלפון או קוד" value="${esc(resQ)}">
     ${order.length ? order.map(code=>{ const g=groups[code], r0=g[0]; return `<article class="res-card">
       <div class="who"><b>${esc(r0.name)}</b><span class="code">${esc(code)}</span><span class="muted small">${dateHe(r0.date)}</span></div>
       <div class="contact"><span class="num">${esc(r0.phone)}</span><a class="wa" href="${waConfirm(g,byId)}" target="_blank" rel="noopener" title="נפתחת הודעת אישור מוכנה, רק ללחוץ שליחה">${WA_ICON}לשלוח אישור בוואטסאפ</a><a class="link small" href="${waLink(r0.phone,r0.name)}" target="_blank" rel="noopener">הודעה ריקה</a>${r0.email?`<span class="muted small" dir="ltr">${esc(r0.email)}</span>`:''}</div>
-      <ul class="res-lines">${g.map(r=>`<li><span>${esc((byId[r.id]&&(byId[r.id].he||byId[r.id].name))||r.item)}${r.size?` · ${esc(r.size)}`:''} · ×${esc(r.qty)}${r.status==='רשימת המתנה'&&r.place?` <span class="muted small">(מקום ${esc(r.place)} בתור)</span>`:''}</span>
+      <ul class="res-lines">${g.map(r=>`<li><span>${esc((byId[r.id]&&nameOf(byId[r.id]))||r.item)}${r.size?` · ${esc(r.size)}`:''} · ×${esc(r.qty)}${r.status==='רשימת המתנה'&&r.place?` <span class="muted small">(מקום ${esc(r.place)} בתור)</span>`:''}</span>
         <select data-row="${esc(r.row)}" aria-label="סטטוס">${STATUSES.map(s=>`<option ${s===r.status?'selected':''}>${s}</option>`).join('')}</select></li>`).join('')}</ul>
     </article>`; }).join('') : `<p class="empty">${R.length?'אין שריונים שמתאימים לסינון.':'עוד אין שריונים. כשמישהי תשריין באתר, השריון יופיע כאן ויגיע אלייך גם למייל.'}</p>`}`;
   document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{ resFilter=b.dataset.f; renderRes(); });
@@ -735,7 +738,7 @@ function renderSettings(){
       <label class="field"><span>עד איזו שעה השריון שמור ביום הפתיחה</span><input type="time" id="sHold" value="${esc(s.hold_until||'18:00')}"></label>
       <label class="field"><span>כמה שעות יש למי שברשימת ההמתנה</span><input type="number" inputmode="numeric" min="1" id="sWait" value="${esc(s.wait_hours||'24')}"></label>
       <label class="field"><span>מחיר משלוח (₪)</span><input type="number" inputmode="numeric" min="0" id="sShip" value="${esc(s.ship||'35')}"></label>
-      <label class="field"><span>התכשיט שבפתיחת האתר</span><select id="sHero"><option value="">הטבעת הראשונה ברשימה</option>${D.items.map(i=>`<option value="${esc(i.id)}" ${s.hero===i.id?'selected':''}>${esc(i.he||i.name)}</option>`).join('')}</select><span class="help">מופיע גדול במרכז, ובחלק של העיצוב האישי.</span></label>
+      <label class="field"><span>התכשיט שבפתיחת האתר</span><select id="sHero"><option value="">הטבעת הראשונה ברשימה</option>${D.items.map(i=>`<option value="${esc(i.id)}" ${s.hero===i.id?'selected':''}>${esc(nameOf(i))}</option>`).join('')}</select><span class="help">מופיע גדול במרכז, ובחלק של העיצוב האישי.</span></label>
       <p class="hint" style="margin:0">התאריך, השעות ומחיר המשלוח מתעדכנים לבד בכל האתר: בספירה לאחור, בתנאי השריון, במשלוחים ובמייל ללקוחות.</p>
       <div class="err" id="sErr" role="alert"></div>
       <button class="btn" type="submit">שמירה</button>
