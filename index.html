@@ -1735,7 +1735,7 @@ const WORN = {}; // id -> second photo, shown when hovering a card
 P.forEach(p=>{ if(p.photos[1]) WORN[p.id]=photoURL(p.photos[1],1400); });
 // editorial tiles: tsubasa (custom piece, in the gallery) + Eden's own uploaded photos of the pieces (the second photo when there is one)
 const WTILES = [{img:'assets/pieces/tsubasa.webp', href:'#g-tsubasa', nm:'tsubasa', he:'צובאסה'},
-  ...P.filter(p=>p.photos.length).map(p=>({img:photoURL(p.photos[p.photos.length>1?1:0],900), href:plink(p), nm:p.name, he:p.he, nk:p.nk, g:p.g, two:p.photos.length>1}))];
+  ...P.filter(p=>p.photos.length).map(p=>({img:photoURL(p.photos[p.photos.length>1?1:0],900), href:plink(p), nm:p.name, he:p.he, nk:p.nk}))];
 // the drop row: "on the body" tiles only of pieces for sale that are NOT already in the row (no duplicates), never gallery pieces (tsubasa etc.)
 const DROP_WT = (()=>{ const seen=new Set(LATEST.map(p=>p.nk)); return WTILES.filter(t=>t.nk).filter(t=>{ const k=t.nk; if(seen.has(k)) return false; seen.add(k); return true; }); })();
 const wtHTML = (t)=>`<div class="cw cw-wt"><a class="wt" href="${t.href}"><img src="${t.img}" alt="${t.he} על הגוף" loading="lazy"><span class="wt-cap"><span class="nm" lang="en">${t.nm}</span><span>${t.he} · על הגוף</span></span></a></div>`;
@@ -2106,9 +2106,10 @@ function sizesOf(p){
   return p.cat==='rings' ? {list:RING_SIZES.map(r=>String(r[0])), guide:true} : {list:['מידה אחת'], guide:false};
 }
 function productHTML(p){
-  const i=P.indexOf(p), prev=P[(i-1+P.length)%P.length], next=P[(i+1)%P.length];
+  // women's and men's pieces stay apart here too ("for everyone" pieces belong to both)
+  const pool=P.filter(x=>x===p || p.g==='both' || x.g===p.g || x.g==='both'), i=pool.indexOf(p), prev=pool[(i-1+pool.length)%pool.length], next=pool[(i+1)%pool.length];
   const sz = sizesOf(p), sizes = sz.list;
-  const related = P.filter(x=>x!==p && (x.cat===p.cat || isNew(x)===isNew(p))).slice(0,4);
+  const others = pool.filter(x=>x!==p), related = others.filter(x=>x.cat===p.cat).concat(others.filter(x=>x.cat!==p.cat)).slice(0,4); // the same kind first
   return `<article class="pdp">
     <nav class="crumbs" aria-label="מיקום בעמוד"><a href="#home">בית</a><span aria-hidden="true">/</span><a href="#${p.g==='him'?'him':'her'}">${p.g==='him'?'גברים':'נשים'}</a><span aria-hidden="true">/</span><span aria-current="page">${CAT[p.cat][0]} ${p.he}</span></nav>
     <div class="pdp-top">
@@ -2134,11 +2135,11 @@ function productHTML(p){
       </div>
     </div>
     
-    <section class="related" aria-labelledby="relH">
+    ${related.length?`<section class="related" aria-labelledby="relH">
       <h2 id="relH">עוד מהקולקציה<small lang="en">more pieces</small></h2>
       <div class="grid">${related.map(x=>cardHTML(x)).join('')}</div>
     </section>
-    <nav class="pager" aria-label="תכשיט קודם והבא"><a href="${plink(prev)}"><small>הקודם</small>→ ${CAT[prev.cat][0]} ${prev.he}</a><a class="nx" href="${plink(next)}"><small>הבא</small>${CAT[next.cat][0]} ${next.he} ←</a></nav>
+    <nav class="pager" aria-label="תכשיט קודם והבא"><a href="${plink(prev)}"><small>הקודם</small>→ ${CAT[prev.cat][0]} ${prev.he}</a><a class="nx" href="${plink(next)}"><small>הבא</small>${CAT[next.cat][0]} ${next.he} ←</a></nav>`:''}
   </article>`;
 }
 function mountProduct(p){
@@ -2266,7 +2267,7 @@ function mountGender(g, cat){
       <div class="strip" id="strip">${list.map((p,i)=>`<button type="button" class="strip-c" data-si="${i}" aria-label="${CAT[p.cat][0]} ${p.he}"><img src="${thumb(p.id)}" alt="" draggable="false"></button>`).join('')}</div>
       <div class="tray-bar"><button class="tray-arr" type="button" id="trayPrev" aria-label="התכשיט הקודם"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><a class="tray-meta" id="trayMeta" href="#"></a><button class="tray-arr" type="button" id="trayNext" aria-label="התכשיט הבא"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div>
       <p class="tray-hint" id="trayHint"></p></div>
-    <div class="grid" id="gGrid" ${gView==='grid'?'':'hidden'}>${mixWorn(list.map(p=>cardHTML(p)), 4, 0, WTILES.filter(t=>t.two && (t.g===g||t.g==='both')))}</div>`:'<p class="empty">עוד אין כאן תכשיטים. בקרוב.</p>'}
+    <div class="grid" id="gGrid" ${gView==='grid'?'':'hidden'}>${list.map(p=>cardHTML(p)).join('')}</div>`:'<p class="empty">עוד אין כאן תכשיטים. בקרוב.</p>'}
   </section>`;
   if(list.length) mountTray(list);
   document.title = `${g==='her'?'נשים':'גברים'} · Duni`;
